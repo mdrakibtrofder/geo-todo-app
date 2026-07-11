@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../models/activity.dart';
+import '../models/activity_category.dart';
 import '../providers/activity_provider.dart';
 import 'activity_detail_screen.dart';
 
@@ -60,11 +61,13 @@ class _MapScreenState extends State<MapScreen> {
                           width: 40,
                           height: 40,
                           child: GestureDetector(
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => ActivityDetailScreen(id: a.id),
-                              ),
-                            ),
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ActivityDetailScreen(id: a.id),
+                                ),
+                              );
+                            },
                             child: Tooltip(
                               message: a.title,
                               child: Icon(

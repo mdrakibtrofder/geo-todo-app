@@ -7,7 +7,6 @@ class LocationProvider extends ChangeNotifier {
   GeoLocation? _current;
   List<GeoLocation> _searchResults = [];
   bool _loading = false;
-  String? _lastError;
 
   GeoLocation? get current => _current;
   List<GeoLocation> get searchResults => _searchResults;
@@ -52,7 +51,6 @@ class LocationProvider extends ChangeNotifier {
 
   void setManual(GeoLocation loc) {
     _current = loc;
-    _lastError = null;
     notifyListeners();
   }
 }

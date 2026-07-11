@@ -3,6 +3,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import '../models/activity.dart';
 import '../models/activity_category.dart';
+import '../models/geo_location.dart';
 import '../services/hive_service.dart';
 
 class ActivityProvider extends ChangeNotifier {
@@ -43,6 +44,9 @@ class ActivityProvider extends ChangeNotifier {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
   }
+
+  /// Convenience alias matching the name used by some screens.
+  List<Activity> get activities => all;
 
   List<Activity> get visible {
     final list = all;
@@ -90,6 +94,9 @@ class ActivityProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Alias for `getById` used by some screens.
+  Activity? findById(String id) => getById(id);
+
   Future<void> add(Activity a) async {
     await _box.put(a.id, a);
   }
@@ -101,6 +108,83 @@ class ActivityProvider extends ChangeNotifier {
 
   Future<void> delete(String id) async {
     await _box.delete(id);
+  }
+
+  Future<void> upsert(Activity activity) async {
+    activity.updatedAt = DateTime.now();
+    await _box.put(activity.id, activity);
+    notifyListeners();
+  }
+
+  /// Convenience upsert that accepts individual fields, building the Activity
+  /// (or updating the existing one) under the hood. Returns the persisted id.
+  Future<String> upsertWithFields({
+    String? id,
+    required String title,
+    String description = '',
+    required ActivityCategory category,
+    int priority = 1,
+    String status = 'pending',
+    DateTime? dueDate,
+    DateTime? reminderAt,
+    GeoLocation? location,
+    List<String>? imagePaths,
+    String? generatedImageUrl,
+    String notes = '',
+    List<String>? tags,
+    bool isFavorite = false,
+    double? estimatedCost,
+    String currency = 'USD',
+  }) async {
+    final now = DateTime.now();
+    final String finalId = (id != null && id.isNotEmpty)
+        ? id
+        : now.microsecondsSinceEpoch.toString();
+
+    final existing = getById(finalId);
+    if (existing != null) {
+      existing.title = title;
+      existing.description = description;
+      existing.category = category;
+      existing.priority = priority;
+      existing.status = status;
+      existing.dueDate = dueDate;
+      existing.reminderAt = reminderAt;
+      existing.location = location;
+      existing.imagePaths = imagePaths;
+      existing.generatedImageUrl = generatedImageUrl;
+      existing.notes = notes;
+      existing.tags = tags;
+      existing.isFavorite = isFavorite;
+      existing.estimatedCost = estimatedCost;
+      existing.currency = currency;
+      existing.updatedAt = now;
+      await existing.save();
+      notifyListeners();
+      return existing.id;
+    }
+
+    final activity = Activity(
+      id: finalId,
+      title: title,
+      description: description,
+      category: category,
+      priority: priority,
+      status: status,
+      createdAt: now,
+      dueDate: dueDate,
+      reminderAt: reminderAt,
+      location: location,
+      imagePaths: imagePaths,
+      generatedImageUrl: generatedImageUrl,
+      notes: notes,
+      tags: tags,
+      isFavorite: isFavorite,
+      estimatedCost: estimatedCost,
+      currency: currency,
+    );
+    await upsert(activity);
+    return activity.id;
   }
 
   Future<void> toggleComplete(String id) async {

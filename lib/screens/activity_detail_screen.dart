@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/activity.dart';
-import '../models/activity_category.dart' show ActivityCategoryX;
+import '../models/activity_category.dart';
 import '../models/geo_location.dart';
 import '../providers/activity_provider.dart';
 import '../providers/location_provider.dart';
@@ -30,14 +30,14 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   final _costCtrl = TextEditingController();
 
   Activity? _activity;
-  ActivityCategoryX _category = ActivityCategoryX.task;
+  ActivityCategory _category = ActivityCategory.task;
   GeoLocation? _location;
   DateTime? _dueDate;
   DateTime? _reminder;
   List<String> _imagePaths = [];
   String? _generatedImageUrl;
   bool _isFavorite = false;
-  String _priority = 'medium';
+  int _priority = 1;
   String _status = 'pending';
   bool _generating = false;
   bool _initialized = false;
@@ -46,22 +46,25 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   void initState() {
     super.initState();
     if (widget.id != null) {
-      _activity = context.read<ActivityProvider>().findById(widget.id!);
-      if (_activity != null) {
-        _titleCtrl.text = _activity!.title;
-        _descCtrl.text = _activity!.description;
-        _notesCtrl.text = _activity!.notes;
-        _tagsCtrl.text = _activity!.tags.join(', ');
-        _costCtrl.text = _activity!.estimatedCost.toString();
-        _category = _activity!.category;
-        _location = _activity!.location;
-        _dueDate = _activity!.dueDate;
-        _reminder = _activity!.reminderAt;
-        _imagePaths = List.of(_activity!.imagePaths ?? const []);
-        _generatedImageUrl = _activity!.generatedImageUrl;
-        _isFavorite = _activity!.isFavorite;
-        _priority = _activity!.priority;
-        _status = _activity!.status;
+      final found = context.read<ActivityProvider>().findById(widget.id!);
+      if (found != null) {
+        _activity = found;
+        final a = found;
+        _titleCtrl.text = a.title;
+        _descCtrl.text = a.description;
+        _notesCtrl.text = a.notes;
+        final tagsList = a.tags ?? const <String>[];
+        _tagsCtrl.text = tagsList.join(', ');
+        _costCtrl.text = (a.estimatedCost ?? 0).toString();
+        _category = a.category;
+        _location = a.location;
+        _dueDate = a.dueDate;
+        _reminder = a.reminderAt;
+        _imagePaths = List<String>.of(a.imagePaths ?? const <String>[]);
+        _generatedImageUrl = a.generatedImageUrl;
+        _isFavorite = a.isFavorite;
+        _priority = a.priority;
+        _status = a.status;
       }
     }
     _initialized = true;
@@ -78,14 +81,14 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
   }
 
   Future<void> _pickImage() async {
-    final path = await ImageService.pickFromGallery();
+    final path = await ImageService.instance.pickFromGallery();
     if (path != null) {
       setState(() => _imagePaths = [..._imagePaths, path]);
     }
   }
 
   Future<void> _takePhoto() async {
-    final path = await ImageService.takePhoto();
+    final path = await ImageService.instance.captureFromCamera();
     if (path != null) {
       setState(() => _imagePaths = [..._imagePaths, path]);
     }
@@ -98,8 +101,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       );
       return;
     }
-    final gemini = context.read<GeminiService>();
-    if (!gemini.isConfigured) {
+    final gemini = GeminiService.instance;
+    if (!gemini.hasApiKey) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Set your Gemini API key in Settings first.'),
@@ -154,13 +157,13 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       return;
     }
     final provider = context.read<ActivityProvider>();
-    final cost = double.tryParse(_costCtrl.text.trim()) ?? 0.0;
+    final costParsed = double.tryParse(_costCtrl.text.trim());
     final tags = _tagsCtrl.text
         .split(',')
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
         .toList();
-    await provider.upsert(
+    await provider.upsertWithFields(
       id: _activity?.id,
       title: _titleCtrl.text.trim(),
       description: _descCtrl.text.trim(),
@@ -175,7 +178,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       notes: _notesCtrl.text.trim(),
       tags: tags,
       isFavorite: _isFavorite,
-      estimatedCost: cost,
+      estimatedCost: costParsed,
     );
     if (!mounted) return;
     Navigator.of(context).pop();
@@ -186,6 +189,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       Navigator.of(context).pop();
       return;
     }
+    final id = _activity!.id;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -204,7 +208,7 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
       ),
     );
     if (ok == true && mounted) {
-      await context.read<ActivityProvider>().delete(_activity!.id);
+      await context.read<ActivityProvider>().delete(id);
       if (!mounted) return;
       Navigator.of(context).pop();
     }
@@ -251,13 +255,13 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<ActivityCategoryX>(
+          DropdownButtonFormField<ActivityCategory>(
             initialValue: _category,
             decoration: const InputDecoration(
               labelText: 'Category',
               border: OutlineInputBorder(),
             ),
-            items: ActivityCategoryX.values
+            items: ActivityCategory.values
                 .map((c) => DropdownMenuItem(
                       value: c,
                       child: Row(
@@ -275,16 +279,16 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
           Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<String>(
+                child: DropdownButtonFormField<int>(
                   initialValue: _priority,
                   decoration: const InputDecoration(
                     labelText: 'Priority',
                     border: OutlineInputBorder(),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 'low', child: Text('Low')),
-                    DropdownMenuItem(value: 'medium', child: Text('Medium')),
-                    DropdownMenuItem(value: 'high', child: Text('High')),
+                    DropdownMenuItem(value: 0, child: Text('Low')),
+                    DropdownMenuItem(value: 1, child: Text('Medium')),
+                    DropdownMenuItem(value: 2, child: Text('High')),
                   ],
                   onChanged: (v) => setState(() => _priority = v ?? _priority),
                 ),
@@ -365,7 +369,8 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                       child: IconButton(
                         icon: const Icon(Icons.cancel, size: 18),
                         onPressed: () => setState(
-                          () => _imagePaths = _imagePaths.where((x) => x != p).toList(),
+                          () => _imagePaths =
+                              _imagePaths.where((x) => x != p).toList(),
                         ),
                       ),
                     ),
@@ -383,11 +388,17 @@ class _ActivityDetailScreenState extends State<ActivityDetailScreen> {
                           fit: BoxFit.cover,
                           errorBuilder: (_, __, ___) => const Icon(Icons.image),
                         )
-                      : Container(
+                      : Image.network(
+                          _generatedImageUrl!,
                           width: 80,
                           height: 80,
-                          color: Colors.grey.shade300,
-                          child: const Icon(Icons.image),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 80,
+                            height: 80,
+                            color: Colors.grey.shade300,
+                            child: const Icon(Icons.image),
+                          ),
                         ),
                 ),
               IconButton.filledTonal(
